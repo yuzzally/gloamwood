@@ -1,47 +1,47 @@
-// GLOAMWOOD's hand-in program (Node 22, standard library only). It copies
-// the game and its screenshots to the output directory and writes the
-// dossier the judge reads, using the kit's vendored library untouched.
-// Run it outside the grader with MAKEFUN_OUTPUT_DIR set:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// GLOAMWOOD — dossier builder.
+//
+// Scans this entry directory (game/ + screenshots/) and writes the
+// make.fun dossier (makefun/dossier/v1) to dossier.json, using the
+// vendored helper from the competition kit (vendor/makefun-game.ts).
+//
+// Run it:
+//   node main.ts
+//
+// The scorer re-runs the same helper on the same files, so the
+// dossier on disk must equal what buildDossier writes here.
+// Caps below mirror the kit's documented example: 4 screenshots of
+// at most 256 KiB each, at most 993 game entries, 48 MiB of game
+// files, and a 160 KiB text budget. Screenshots are JPEGs, so the
+// 256 KiB cap also bounds how busy a single frame may be.
+// Run from the entry root; paths below are resolved from this file.
+import { writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  buildDossier,
-  DossierError,
-  type DossierCaps,
-} from './vendor/makefun-game.ts';
+import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) {
-  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-}
-
-// The gate's caps, as the kit's reference/gate.json states them: the dossier
-// text is capped at 160 KiB, at most 4 screenshots of 256 KiB each, game/
-// at most 993 files and 48 MiB with paths under 1,000 bytes.
-const caps: DossierCaps = {
+const dir = dirname(fileURLToPath(import.meta.url));
+const caps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
 };
+const bytes = buildDossier(dir, caps);
+const outPath = join(dir, 'dossier.json');
+writeFileSync(outPath, bytes);
+const dossier = JSON.parse(new TextDecoder().decode(bytes));
+const shots = dossier.images ?? [];
+const names = shots.map((s) => s.name);
+console.log(`dossier.json written: ${bytes.length} bytes`);
+console.log(`schema: ${dossier.schema}`);
+console.log(`cover: ${dossier.cover} (${names[dossier.cover] ?? 'n/a'})`);
+console.log(`images: ${shots.length} (${names.join(', ')})`);
+console.log(`text bytes: ${new TextEncoder().encode(dossier.text ?? '').length}`);
 
-try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-  console.log('dossier written to ' + join(out, 'dossier.json'));
-} catch (err) {
-  if (err instanceof DossierError) {
-    console.error('main.ts: no dossier.json written: ' + err.message);
-    process.exitCode = 1;
-  } else {
-    throw err;
-  }
-}
+// Sanity check: the dossier must list the four screenshots and the
+// game entrypoint, or the scorer will refuse the entry outright.
+// The cover is the first screenshot by index, per the dossier schema.
+if (shots.length !== 4) throw new Error(`expected 4 screenshots, got ${shots.length}`);
+if (dossier.cover !== 0) throw new Error('cover is not the first screenshot');
+if (!dossier.text?.includes('game/index.html')) throw new Error('game/index.html missing from dossier');
+console.log('dossier checks passed.');

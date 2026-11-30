@@ -1,5 +1,4 @@
-// Deterministic randomness: one seed always grows the same valley, so a
-// screenshot staged from a seed can be reproduced exactly.
+// Seeded random helpers so a screenshot seed replays the same forest.
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -20,19 +19,13 @@ export function pick(rng, list) {
 }
 
 export function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
+  return Math.max(min, Math.min(max, value));
+}
+
+export function dist(ax, ay, bx, by) {
+  return Math.hypot(ax - bx, ay - by);
 }
 
 export function lerp(a, b, t) {
   return a + (b - a) * t;
-}
-
-export function dist(ax, ay, bx, by) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
-export function angleTo(ax, ay, bx, by) {
-  return Math.atan2(by - ay, bx - ax);
 }
